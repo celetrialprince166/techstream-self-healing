@@ -52,10 +52,12 @@ module "monitoring" {
 # ===========================================================================
 # Phase 4 — Self-healing (alert → EventBridge → Lambda/SSM → restart or scale)
 # ===========================================================================
-# module "lambda"      { source = "../../modules/lambda" }
-# module "ssm"         { source = "../../modules/ssm" }
-# module "eventbridge" { source = "../../modules/eventbridge" }
-# module "sns"         { source = "../../modules/sns" }
+module "remediation" {
+  source      = "../../modules/remediation"
+  name_prefix = local.name_prefix
+  region      = var.region
+  asg_name    = module.compute.asg_name
+}
 
 # ===========================================================================
 # Phase 5 — AI RCA (Amazon DevOps Guru, scoped to this stack)

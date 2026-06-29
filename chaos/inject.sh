@@ -255,4 +255,12 @@ case "$MODE" in
 esac
 
 log "Chaos run complete."
-log "  Grafana: http://35.153.53.108:3000/d/techstream-golden-signals/techstream-golden-signals"
+MONITORING_IP=$(aws ec2 describe-instances \
+    --region "$REGION" \
+    --filters "Name=tag:Name,Values=techstream-prod-monitoring" \
+              "Name=instance-state-name,Values=running" \
+    --query "Reservations[0].Instances[0].PublicIpAddress" \
+    --output text 2>/dev/null || echo "")
+if [[ -n "$MONITORING_IP" && "$MONITORING_IP" != "None" ]]; then
+    log "  Grafana: http://${MONITORING_IP}:3000/d/techstream-golden-signals/techstream-golden-signals"
+fi

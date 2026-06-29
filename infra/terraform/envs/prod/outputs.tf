@@ -50,6 +50,18 @@ output "monitoring_instance_id" {
   value       = module.monitoring.monitoring_instance_id
 }
 
-# Phase 4 (uncomment when lambda/eventbridge modules are wired)
-# output "remediation_fn"    { value = module.lambda.function_arn }
-# output "eventbridge_rule"  { value = module.eventbridge.rule_name }
+# Phase 4 — self-healing
+output "webhook_url" {
+  description = "Alertmanager webhook URL (Lambda Function URL for the webhook receiver)."
+  value       = module.remediation.webhook_url
+}
+
+output "event_bus_name" {
+  description = "EventBridge custom bus name for TechStream alerts."
+  value       = module.remediation.event_bus_name
+}
+
+output "remediation_function_arn" {
+  description = "ARN of the remediation Lambda."
+  value       = module.remediation.remediation_function_arn
+}
