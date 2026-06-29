@@ -327,7 +327,21 @@ terraform {
 }
 ```
 
-### 3. Provision all infrastructure
+### 3. Set the Grafana admin password
+
+The Grafana admin password is stored in AWS SSM Parameter Store — never hardcoded. Supply it
+before the first apply:
+
+```bash
+# Option A: environment variable (CI-friendly, nothing written to disk)
+export TF_VAR_grafana_admin_password="<your-chosen-password>"
+
+# Option B: gitignored .tfvars file
+echo 'grafana_admin_password = "<your-chosen-password>"' > infra/terraform/envs/prod/secret.tfvars
+# Then append: -var-file=secret.tfvars to all terraform commands below
+```
+
+### 4. Provision all infrastructure
 
 ```bash
 cd infra/terraform/envs/prod
@@ -335,6 +349,11 @@ terraform init
 terraform plan -out=tfplan
 terraform apply tfplan
 ```
+
+Terraform creates an SSM SecureString parameter at `/techstream-prod/grafana/admin-password`.
+The monitoring EC2 instance fetches it at startup via `aws ssm get-parameter --with-decryption`.
+The Alertmanager webhook URL is wired automatically from `module.remediation.webhook_url` —
+no manual post-deploy configuration required.
 
 Key outputs after apply:
 
@@ -345,22 +364,6 @@ webhook_url                = "https://<lambda-url>.lambda-url.us-east-1.on.aws"
 event_bus_name             = "techstream-prod-alerts"
 remediation_function_arn   = "arn:aws:lambda:us-east-1:...:techstream-prod-remediation"
 devops_guru_sns_topic_arn  = "arn:aws:sns:us-east-1:...:techstream-prod-devops-guru-insights"
-```
-
-### 4. Wire Alertmanager to the webhook
-
-```bash
-WEBHOOK_URL=$(terraform output -raw webhook_url)
-MONITORING_ID=$(terraform output -raw monitoring_instance_id)
-
-aws ssm send-command \
-  --instance-ids "$MONITORING_ID" \
-  --document-name "AWS-RunShellScript" \
-  --parameters "commands=[
-    \"sed -i 's|url: .*|url: $WEBHOOK_URL|' /etc/alertmanager/alertmanager.yml\",
-    \"systemctl restart alertmanager\"
-  ]" \
-  --region us-east-1
 ```
 
 ### Teardown

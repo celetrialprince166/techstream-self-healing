@@ -250,17 +250,25 @@ Then open `http://localhost:9090` in your browser.
 
 ### Grafana admin credential
 
-The Grafana admin password is injected via a systemd drop-in
-(`/etc/systemd/system/grafana-server.service.d/override.conf`) as an environment
-variable (`GF_SECURITY_ADMIN_PASSWORD`). It never appears in:
+The Grafana admin password is passed as a sensitive Terraform variable
+(`var.grafana_admin_password`) and stored as an AWS SSM Parameter Store SecureString
+at `/<name_prefix>/grafana/admin-password`. The EC2 instance fetches it at startup
+via `aws ssm get-parameter --with-decryption` and writes it into the systemd drop-in
+(`/etc/systemd/system/grafana-server.service.d/override.conf`) as the
+`GF_SECURITY_ADMIN_PASSWORD` environment variable. It never appears in any committed
+file.
 
-- any Terraform `.tf` file
-- any `.tfvars` file committed to the repo
-- any Grafana `.ini` configuration file on disk
+To supply the password:
 
-The drop-in file is created by the `user_data` script at instance launch. If you need
-to change the password after launch, update the environment variable in the drop-in
-and restart `grafana-server` via SSM Session Manager.
+- **Recommended:** set the `TF_VAR_grafana_admin_password` environment variable before
+  running `terraform apply`.
+- **Alternative:** add `grafana_admin_password = "..."` to a gitignored `.tfvars` file
+  (e.g. `prod.auto.tfvars`) and pass it with `-var-file`.
+
+To change the password after launch, update the SSM parameter value in the AWS Console
+or via `aws ssm put-parameter --overwrite ...`, then re-run `terraform apply` to
+re-create the instance (user_data re-runs on replacement) or run
+`aws ssm send-command` targeting the instance to re-fetch and reload the drop-in.
 
 ---
 

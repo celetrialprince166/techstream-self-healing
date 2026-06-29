@@ -31,7 +31,7 @@ output "target_group_arn" {
 
 # Phase 2 — monitoring stack
 output "grafana_url" {
-  description = "Grafana dashboard URL (admin / TechStream2024! for this lab)."
+  description = "Grafana dashboard URL. Admin password is in SSM Parameter Store at /techstream-prod/grafana/admin-password."
   value       = module.monitoring.grafana_url
 }
 

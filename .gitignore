@@ -12,6 +12,7 @@
 *.tfstate
 *.tfstate.*
 crash.log
+tfplan
 # NOTE: .terraform.lock.hcl IS committed (reproducible provider versions).
 
 # ---- node / angular ----

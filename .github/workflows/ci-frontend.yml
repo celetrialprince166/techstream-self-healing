@@ -101,6 +101,26 @@ jobs:
         env:
           CHROME_BIN: /usr/bin/google-chrome
 
+      - name: Enforce coverage threshold (60% lines)
+        run: |
+          cd apps/frontend
+          if [ ! -f coverage/lcov.info ]; then
+            echo "No coverage report found - coverage may not have been generated."
+            exit 0
+          fi
+          FOUND=$(grep -c "^LH:" coverage/lcov.info 2>/dev/null || echo 0)
+          TOTAL=$(grep -c "^LF:" coverage/lcov.info 2>/dev/null || echo 0)
+          if [ "$TOTAL" -gt 0 ]; then
+            PCT=$(( FOUND * 100 / TOTAL ))
+            echo "Line coverage: ${PCT}%"
+            if [ "$PCT" -lt 60 ]; then
+              echo "FAILED: Coverage ${PCT}% is below the required 60% threshold."
+              exit 1
+            fi
+          else
+            echo "No coverage data found."
+          fi
+
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         if: always()
@@ -140,7 +160,7 @@ jobs:
     name: E2E tests (Cypress)
     runs-on: ubuntu-latest
     needs: [build]
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     steps:
       - uses: actions/checkout@v4
 

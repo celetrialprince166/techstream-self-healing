@@ -110,7 +110,7 @@ jobs:
           framework: terraform
           output_format: sarif
           output_file_path: checkov-results.sarif
-          soft_fail: true
+          soft_fail: false
           skip_check: CKV_AWS_86,CKV_AWS_91   # ALB access-logs require S3 bucket — defer to Phase 2
 
       - name: Upload Checkov SARIF
@@ -126,7 +126,7 @@ jobs:
           working_directory: infra/terraform
           format: sarif
           sarif_file: tfsec-results.sarif
-          soft_fail: true
+          soft_fail: false
 
       - name: Upload tfsec SARIF
         uses: github/codeql-action/upload-sarif@v3

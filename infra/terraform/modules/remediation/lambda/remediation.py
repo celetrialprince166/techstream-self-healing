@@ -32,16 +32,53 @@ HEAL_CMD = (
 )
 
 
+def _scale_out(asg_client, asg_name, group, region):
+    """Scale the ASG out by 1 (capped at max_size). Returns a result dict."""
+    current = group["DesiredCapacity"]
+    max_size = group["MaxSize"]
+    if current >= max_size:
+        logger.warning(
+            json.dumps({
+                "event": "scale_out_skipped",
+                "reason": "already_at_max",
+                "desired": current,
+                "max_size": max_size,
+            })
+        )
+        return {"status": "scale_out_skipped", "reason": "already_at_max", "desired": current}
+
+    new_desired = current + 1
+    asg_client.set_desired_capacity(
+        AutoScalingGroupName=asg_name,
+        DesiredCapacity=new_desired,
+        HonorCooldown=False,
+    )
+    logger.info(
+        json.dumps({
+            "event": "scale_out_triggered",
+            "asg": asg_name,
+            "previous_desired": current,
+            "new_desired": new_desired,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
+    )
+    return {"status": "scale_out_dispatched", "new_desired": new_desired}
+
+
 def handler(event, context):
     region = os.environ["AWS_REGION"]
     asg_name = os.environ["ASG_NAME"]
     now = datetime.now(timezone.utc).isoformat()
 
+    detail = event.get("detail", {})
+    remedy_hint = detail.get("labels", {}).get("remedy", "")
+
     logger.info(
         json.dumps(
             {
                 "event": "remediation_triggered",
-                "trigger": event.get("detail", {}),
+                "trigger": detail,
+                "remedy_hint": remedy_hint,
                 "asg": asg_name,
                 "timestamp": now,
             }
@@ -56,9 +93,10 @@ def handler(event, context):
         logger.error(json.dumps({"event": "asg_not_found", "asg": asg_name}))
         return {"status": "error", "reason": "ASG not found"}
 
+    group = groups[0]
     instance_ids = [
         i["InstanceId"]
-        for i in groups[0]["Instances"]
+        for i in group["Instances"]
         if i["LifecycleState"] == "InService"
     ]
 
@@ -72,7 +110,13 @@ def handler(event, context):
         json.dumps({"event": "instances_selected", "instances": instance_ids})
     )
 
-    # ── Restore nginx config via SSM Run Command ──────────────────────────────
+    # ── Choose remediation path ───────────────────────────────────────────────
+    # scale_out: when the alert label remedy=scale_out is set, or when there are
+    # no chaos backup files present (saturation scenario, not a config error).
+    if remedy_hint == "scale_out":
+        return _scale_out(asg, asg_name, group, region)
+
+    # ── Default: restore nginx config via SSM Run Command ────────────────────
     ssm = boto3.client("ssm", region_name=region)
     cmd = ssm.send_command(
         InstanceIds=instance_ids,

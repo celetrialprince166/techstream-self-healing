@@ -41,12 +41,15 @@ module "alb" {
 # Phase 2 — Golden-Signal monitoring (Prometheus + Grafana + Alertmanager)
 # ===========================================================================
 module "monitoring" {
-  source           = "../../modules/monitoring"
-  name_prefix      = local.name_prefix
-  vpc_id           = module.network.vpc_id
-  public_subnet_id = module.network.public_subnet_ids[0]
-  vpc_cidr         = module.network.vpc_cidr
-  alb_dns          = module.alb.alb_dns_name
+  source                 = "../../modules/monitoring"
+  name_prefix            = local.name_prefix
+  vpc_id                 = module.network.vpc_id
+  public_subnet_id       = module.network.public_subnet_ids[0]
+  vpc_cidr               = module.network.vpc_cidr
+  alb_dns                = module.alb.alb_dns_name
+  grafana_admin_password = var.grafana_admin_password
+  webhook_url            = module.remediation.webhook_url
+  error_rate_threshold   = var.error_rate_threshold
 }
 
 # ===========================================================================

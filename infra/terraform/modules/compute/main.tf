@@ -405,3 +405,24 @@ resource "aws_autoscaling_group" "app" {
     create_before_destroy = true
   }
 }
+
+# ---- Scheduled scaling: overnight cost reduction ----
+# Scale to 0 at 22:00 UTC and back to 2 at 07:00 UTC daily.
+# Saves ~9 hours/day of EC2 cost during the lab period.
+resource "aws_autoscaling_schedule" "scale_in_night" {
+  scheduled_action_name  = "${var.name_prefix}-scale-in-night"
+  autoscaling_group_name = aws_autoscaling_group.app.name
+  recurrence             = "0 22 * * *"
+  min_size               = 0
+  max_size               = 4
+  desired_capacity       = 0
+}
+
+resource "aws_autoscaling_schedule" "scale_out_morning" {
+  scheduled_action_name  = "${var.name_prefix}-scale-out-morning"
+  autoscaling_group_name = aws_autoscaling_group.app.name
+  recurrence             = "0 7 * * *"
+  min_size               = 1
+  max_size               = 4
+  desired_capacity       = 2
+}

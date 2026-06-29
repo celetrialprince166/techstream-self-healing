@@ -70,7 +70,8 @@ resource "aws_lambda_function" "webhook" {
 
   environment {
     variables = {
-      EVENT_BUS_NAME = aws_cloudwatch_event_bus.techstream.name
+      EVENT_BUS_NAME            = aws_cloudwatch_event_bus.techstream.name
+      ALERTMANAGER_SECRET_TOKEN = var.alertmanager_secret_token
     }
   }
 
@@ -152,7 +153,7 @@ resource "aws_iam_role_policy" "remediation" {
       {
         Effect   = "Allow"
         Action   = "ssm:GetCommandInvocation"
-        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:*"
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:command/*"
       },
       # ASG Describe — required for instance discovery (no resource-level scope for Describe)
       {

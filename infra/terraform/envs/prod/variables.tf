@@ -50,6 +50,13 @@ variable "instance_type" {
   default     = "t3.small"
 }
 
+# --- Secrets (SSM-backed) --------------------------------------------------
+variable "grafana_admin_password" {
+  description = "Grafana admin password — pass via TF_VAR_grafana_admin_password env var or a gitignored .tfvars file."
+  type        = string
+  sensitive   = true
+}
+
 # --- Self-healing (Phase 4) ------------------------------------------------
 variable "error_rate_threshold" {
   description = "Error-rate fraction that triggers self-healing (0.05 = 5%)."

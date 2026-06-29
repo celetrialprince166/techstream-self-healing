@@ -70,6 +70,32 @@ resource "aws_iam_instance_profile" "monitoring" {
   tags = { Name = "${var.name_prefix}-monitoring-profile" }
 }
 
+resource "aws_ssm_parameter" "grafana_password" {
+  name        = "/${var.name_prefix}/grafana/admin-password"
+  description = "Grafana admin password — set by Terraform, read by the instance at startup."
+  type        = "SecureString"
+  value       = var.grafana_admin_password
+
+  tags = {
+    Name    = "${var.name_prefix}-grafana-password"
+    Project = "techstream"
+  }
+}
+
+resource "aws_iam_role_policy" "monitoring_ssm_read" {
+  name = "${var.name_prefix}-monitoring-ssm-read"
+  role = aws_iam_role.monitoring.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ssm:GetParameter", "ssm:GetParametersByPath"]
+      Resource = "arn:aws:ssm:*:*:parameter/${var.name_prefix}/*"
+    }]
+  })
+}
+
 resource "aws_security_group" "monitoring" {
   name        = "${var.name_prefix}-monitoring-sg"
   description = "Monitoring: Grafana from internet; Prometheus and Alertmanager from VPC"
@@ -199,7 +225,7 @@ groups:
       - alert: HighErrorRate
         expr: |
           (sum(increase(techstream_http_requests_total{status="5xx"}[2m]))
-           / (sum(increase(techstream_http_requests_total[2m])) + 1)) > 0.05
+           / (sum(increase(techstream_http_requests_total[2m])) + 1)) > ${var.error_rate_threshold}
         for: 1m
         labels:
           severity: critical
@@ -270,7 +296,7 @@ route:
 receivers:
   - name: webhook-stub
     webhook_configs:
-      - url: http://localhost:9099/alert
+      - url: ${var.webhook_url}
         send_resolved: true
 inhibit_rules:
   - source_matchers: [severity = critical]
@@ -348,13 +374,21 @@ sslcacert=/etc/pki/tls/certs/ca-bundle.crt
 REOF
 dnf install -y "grafana-11.1.0"
 
+# Fetch Grafana admin password from SSM (never stored in plaintext)
+GRAFANA_PASS=$(aws ssm get-parameter \
+    --name "/${var.name_prefix}/grafana/admin-password" \
+    --with-decryption \
+    --query Parameter.Value \
+    --output text \
+    --region ${var.region_name})
 mkdir -p /etc/systemd/system/grafana-server.service.d
 cat > /etc/systemd/system/grafana-server.service.d/override.conf << 'GEOF'
 [Service]
-Environment="GF_SECURITY_ADMIN_PASSWORD=TechStream2024!"
+Environment="GF_SECURITY_ADMIN_PASSWORD=GRAFANA_PASS_PLACEHOLDER"
 Environment="GF_USERS_ALLOW_SIGN_UP=false"
 Environment="GF_AUTH_ANONYMOUS_ENABLED=false"
 GEOF
+sed -i "s/GRAFANA_PASS_PLACEHOLDER/$${GRAFANA_PASS}/" /etc/systemd/system/grafana-server.service.d/override.conf
 
 mkdir -p /etc/grafana/provisioning/datasources /etc/grafana/provisioning/dashboards /var/lib/grafana/dashboards
 

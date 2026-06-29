@@ -31,11 +31,36 @@ env:
 jobs:
   # ── Gate: CI must pass before any deploy ──────────────────────────────────
   guard:
-    name: CI gate
+    name: Verify CI checks passed
     runs-on: ubuntu-latest
+    permissions:
+      checks: read
     steps:
-      - name: Verify branch protection
-        run: echo "Branch protection and required CI checks enforced via repo settings."
+      - name: Wait for CI checks to pass on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Verifying CI checks passed for commit ${{ github.sha }}..."
+          for i in $(seq 1 30); do
+            RESULT=$(gh api \
+              repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs \
+              --jq '[.check_runs[] | select(.name | test("ci-backend|ci-frontend"))] |
+                    if length == 0 then "pending"
+                    elif all(.conclusion == "success") then "success"
+                    elif any(.conclusion == "failure" or .conclusion == "cancelled") then "failure"
+                    else "pending" end' 2>/dev/null || echo "pending")
+            echo "Status (attempt $i/30): $RESULT"
+            if [ "$RESULT" = "success" ]; then
+              echo "All required CI checks passed."
+              exit 0
+            elif [ "$RESULT" = "failure" ]; then
+              echo "ERROR: Required CI checks failed. Blocking deploy."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "ERROR: CI checks did not complete in 5 minutes. Blocking deploy."
+          exit 1
 
   # ── Build and push container images to ECR ────────────────────────────────
   build-backend:

@@ -28,3 +28,27 @@ variable "instance_type" {
   type        = string
   default     = "t3.small"
 }
+
+variable "grafana_admin_password" {
+  description = "Grafana admin password — stored in SSM SecureString, never in plaintext."
+  type        = string
+  sensitive   = true
+}
+
+variable "webhook_url" {
+  description = "Alertmanager webhook URL (Lambda Function URL). Wired automatically from the remediation module output."
+  type        = string
+  default     = "http://localhost:9099/alert"
+}
+
+variable "error_rate_threshold" {
+  description = "HTTP error-rate fraction that triggers the HighErrorRate alert (0.05 = 5%)."
+  type        = number
+  default     = 0.05
+}
+
+variable "region_name" {
+  description = "AWS region for SSM API calls from the monitoring instance."
+  type        = string
+  default     = "us-east-1"
+}

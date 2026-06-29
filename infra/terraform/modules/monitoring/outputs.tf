@@ -4,7 +4,7 @@ output "monitoring_public_ip" {
 }
 
 output "grafana_url" {
-  description = "Grafana dashboard URL (admin / TechStream2024! for this lab)."
+  description = "Grafana dashboard URL. Admin password is in SSM Parameter Store at /<name_prefix>/grafana/admin-password."
   value       = "http://${aws_instance.monitoring.public_ip}:3000"
 }
 
