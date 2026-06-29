@@ -87,7 +87,7 @@ Each phase ends with docs + screenshots committed, and (where it's a claim) a pr
 | 2 | Golden-Signal monitoring: Prometheus + Grafana + Alertmanager; dashboard Latency/Traffic/Errors/Saturation | `golden-signal-monitoring` | ✅ done |
 | 3 | Chaos injection: a script that spikes CPU / generates HTTP 500s | `chaos-engineering` | ✅ done |
 | 4 | Self-healing: alert (Error Rate > 5%) → EventBridge → Lambda/SSM → restart service or scale ASG; prove auto-recovery + measure MTTR | `self-healing-remediation` | ✅ done |
-| 5 | AI RCA: enable DevOps Guru, re-run chaos, export the insight correlation | `ai-rca-devops-guru` | ⬜ |
+| 5 | AI RCA: enable DevOps Guru, re-run chaos, export the insight correlation | `ai-rca-devops-guru` | ✅ done |
 | 6 | Documentation + live-walkthrough script + README + per-phase interactive deep-dive artifacts | `writing-tutorials` / `writing-readmes` | ⬜ |
 | 7 | CI/CD pipelines: GitHub Actions for backend CI, frontend CI, CD (ECR → ASG), IaC validation; OIDC AWS auth; branch protection | `cicd-pipelines` | ✅ done |
 | 8 | DevSecOps: Gitleaks, Bandit, Trivy (containers), Checkov + tfsec (IaC), CodeQL, Safety/npm audit (SCA), OWASP ZAP (DAST); pre-commit hooks | `devsecops-scanning` | ✅ done |

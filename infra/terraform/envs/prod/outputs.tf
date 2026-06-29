@@ -50,6 +50,12 @@ output "monitoring_instance_id" {
   value       = module.monitoring.monitoring_instance_id
 }
 
+# Phase 5 — AI RCA
+output "devops_guru_sns_topic_arn" {
+  description = "SNS topic that receives DevOps Guru insight notifications."
+  value       = module.devops_guru.sns_topic_arn
+}
+
 # Phase 4 — self-healing
 output "webhook_url" {
   description = "Alertmanager webhook URL (Lambda Function URL for the webhook receiver)."

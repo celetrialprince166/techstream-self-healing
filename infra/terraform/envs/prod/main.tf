@@ -61,5 +61,11 @@ module "remediation" {
 
 # ===========================================================================
 # Phase 5 — AI RCA (Amazon DevOps Guru, scoped to this stack)
+# COST: ~$0.003/resource/hour — disable in teardown (terraform destroy)
 # ===========================================================================
-# module "devops_guru" { source = "../../modules/devops-guru" }  # COST — confirm before apply
+module "devops_guru" {
+  source      = "../../modules/devops-guru"
+  name_prefix = local.name_prefix
+  tag_key     = "Project"
+  tag_value   = "techstream"
+}
