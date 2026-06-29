@@ -29,8 +29,26 @@ output "target_group_arn" {
   value       = module.alb.target_group_arn
 }
 
-# Phase 2 (uncomment when monitoring module is wired)
-# output "grafana_url" { value = module.monitoring.grafana_url }
+# Phase 2 — monitoring stack
+output "grafana_url" {
+  description = "Grafana dashboard URL (admin / TechStream2024! for this lab)."
+  value       = module.monitoring.grafana_url
+}
+
+output "prometheus_url" {
+  description = "Prometheus UI URL."
+  value       = module.monitoring.prometheus_url
+}
+
+output "monitoring_ip" {
+  description = "Public IP of the monitoring instance (SSM-only access; IP used for URL construction)."
+  value       = module.monitoring.monitoring_public_ip
+}
+
+output "monitoring_instance_id" {
+  description = "EC2 instance ID of the monitoring server (for SSM Session Manager access)."
+  value       = module.monitoring.monitoring_instance_id
+}
 
 # Phase 4 (uncomment when lambda/eventbridge modules are wired)
 # output "remediation_fn"    { value = module.lambda.function_arn }
