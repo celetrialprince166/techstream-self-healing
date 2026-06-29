@@ -71,54 +71,32 @@ DAST scans.
 
 ## Architecture
 
-The stack runs in `us-east-1` (single region). All resources are prefixed `techstream-`
-and tagged `Project=techstream` — this tag is the scope boundary for both the Terraform
-remote-state grouping and DevOps Guru's resource collection.
+![TechStream Self-Healing System — three-column AWS architecture: Application Tier (ALB → ASG → 2× EC2 with nginx + node_exporter), Observability & Alerting (Prometheus + Grafana + Alertmanager → HighErrorRate > 5% → firing), Self-Healing Remediation (webhook-receiver Lambda → EventBridge → remediation Lambda → SSM Run Command → nginx restore), AI Root-Cause Analysis (DevOps Guru, tag scope Project=techstream, 7 resources, 30–60 min ML correlation), Cross-Cutting Controls (IAM, SSM Parameter Store, CloudWatch, GitHub Actions, ECR). MTTR = 105 s. All in us-east-1.](docs/assets/architecture-diagram.png)
 
-```
-┌─────────────────────────── us-east-1 ──────────────────────────────────────┐
-│                                                                             │
-│   Internet → ALB (techstream-prod-alb) → ASG (techstream-prod-asg)         │
-│                    │                        │                               │
-│               Target Group              2× EC2 instances                   │
-│            (techstream-prod-tg)          nginx + app                       │
-│                                             │                               │
-│        ┌────────────────────────────────────┘                               │
-│        │ node_exporter + nginx access log metrics                           │
-│        ▼                                                                    │
-│   Monitoring EC2 (Prometheus + Grafana + Alertmanager)                     │
-│        │                                                                    │
-│        │  HighErrorRate > 5% fires (~75 s alert latency)                   │
-│        ▼                                                                    │
-│   Lambda Function URL (webhook-receiver)                                    │
-│        │  events:PutEvents                                                  │
-│        ▼                                                                    │
-│   EventBridge custom bus (techstream-prod-alerts)                           │
-│        │  rule: source=techstream.alerts, detail-type=HighErrorRate         │
-│        ▼                                                                    │
-│   Lambda (techstream-prod-remediation)                                      │
-│        │  ssm:SendCommand → AWS-RunShellScript                              │
-│        ▼                                                                    │
-│   EC2 instances: nginx config restored → service recovered                  │
-│                                                                             │
-│   CloudWatch (ALB 5xx, Lambda Invocations) ────────────────────────────▶   │
-│                                          Amazon DevOps Guru                 │
-│                                   (ML anomaly correlation)                  │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+The stack runs entirely in `us-east-1`. All resources are prefixed `techstream-` and tagged
+`Project=techstream` — this tag is the single scope boundary for Terraform remote state,
+DevOps Guru resource collection, and the IAM `ssm:SendCommand` resource condition.
 
-Two observability layers serve different purposes:
+### How the three tiers connect
 
-- **Prometheus/Alertmanager** (real-time, ~75 s alert latency) — scrapes nginx access
-  logs and node_exporter; drives the automated remediation chain within 105 seconds of
-  incident start.
-- **Amazon DevOps Guru** (retrospective, 30–60 min insight latency) — consumes
-  CloudWatch metrics (ALB `HTTPCode_Target_5XX_Count`, Lambda `Invocations`, log
-  anomalies) and correlates them via ML to explain the root cause after the symptom
-  has already been healed.
+| Tier | Role | Key components |
+|------|------|----------------|
+| **Application** | Runs and exposes the service | ALB → ASG (1–4 × EC2, nginx + node_exporter) |
+| **Observability** | Detects and escalates anomalies | Prometheus · Grafana (4 Golden Signal panels) · Alertmanager |
+| **Remediation** | Fixes the symptom automatically | webhook-receiver Lambda → EventBridge → remediation Lambda → SSM Run Command |
 
-The two layers are complementary: Prometheus fixes the symptom fast; DevOps Guru
-explains the cause so the underlying issue can be permanently addressed.
+### The self-healing loop
+
+1. The chaos script uses SSM Run Command to corrupt the nginx config on both EC2 instances, causing 100% HTTP 500 responses. The `INCIDENT_START` timestamp is printed.
+2. Prometheus scrapes nginx access-log metrics every 15 seconds. After a sustained 1-minute breach of the 5% error-rate threshold, Alertmanager transitions `HighErrorRate` to **Firing** and POSTs the alert payload to the Lambda Function URL.
+3. The **webhook-receiver** Lambda filters for `alertname=HighErrorRate, status=firing` and calls `events:PutEvents` onto the `techstream-prod-alerts` EventBridge custom bus.
+4. An EventBridge rule matches `source=techstream.alerts` and invokes the **remediation** Lambda, which discovers all `InService` EC2 instances via the ASG API (no hardcoded IDs) and dispatches an SSM Run Command (`AWS-RunShellScript`) to restore the backed-up nginx config.
+5. Nginx reloads gracefully (`nginx -t && nginx -s reload`). The error rate drops to 0%. **MTTR = 105 seconds.**
+
+### Two-layer observability
+
+- **Prometheus + Alertmanager** — real-time (~75 s alert latency). Drives automated action. Fast enough to heal before a human would even finish reading the page.
+- **Amazon DevOps Guru** — retrospective (30–60 min insight latency). Scoped via `Project=techstream` tag across 7 resources. Correlates the ALB 5xx spike with the Lambda invocation burst and log anomalies via ML — explains *why* the incident happened so the root cause can be addressed, not just the symptom.
 
 ---
 
