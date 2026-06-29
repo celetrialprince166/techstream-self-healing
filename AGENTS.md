@@ -85,7 +85,7 @@ Each phase ends with docs + screenshots committed, and (where it's a claim) a pr
 | 0 | Framework: AGENTS.md + skills + agents (scaffolded from fincorp lab) | — | ✅ done |
 | 1 | Foundation: network (public+private), the app on EC2/ASG behind an ALB, remote state | `provisioning-aws-infra` | ✅ done |
 | 2 | Golden-Signal monitoring: Prometheus + Grafana + Alertmanager; dashboard Latency/Traffic/Errors/Saturation | `golden-signal-monitoring` | ✅ done |
-| 3 | Chaos injection: a script that spikes CPU / generates HTTP 500s | `chaos-engineering` | ⬜ |
+| 3 | Chaos injection: a script that spikes CPU / generates HTTP 500s | `chaos-engineering` | ✅ done |
 | 4 | Self-healing: alert (Error Rate > 5%) → EventBridge → Lambda/SSM → restart service or scale ASG; prove auto-recovery + measure MTTR | `self-healing-remediation` | ⬜ |
 | 5 | AI RCA: enable DevOps Guru, re-run chaos, export the insight correlation | `ai-rca-devops-guru` | ⬜ |
 | 6 | Documentation + live-walkthrough script + README + per-phase interactive deep-dive artifacts | `writing-tutorials` / `writing-readmes` | ⬜ |
