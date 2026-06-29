@@ -3,7 +3,7 @@
 # then set the bucket name below to match.
 terraform {
   backend "s3" {
-    bucket       = "techstream-tfstate-CHANGE_ME-use1" # <account-id> in the middle
+    bucket       = "techstream-tfstate-648637468459-use1"
     key          = "techstream/prod/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true

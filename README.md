@@ -7,9 +7,9 @@ real incidents, an alert-driven self-healing path (EventBridge → Lambda/SSM th
 the service or scales the Auto Scaling Group), and AI/ML root-cause analysis with Amazon
 DevOps Guru — all provisioned with Terraform and documented with captured evidence.
 
-> **Status: scaffolded, not yet built.** This repo carries a reusable orchestration
-> framework and the application codebase from the prior `fincorp-immutable-dr` lab. The
-> build proceeds phase by phase per `AGENTS.md` §3. See **`NEXT-LAB.md`** to start.
+> **Status: Phase 1 complete.** The foundation (VPC, EC2/ASG, ALB) is deployed and
+> verified. Phase 2 (Golden-Signal monitoring) is next. See `AGENTS.md` §3 for the
+> full roadmap.
 
 ## Objectives
 1. **Golden-Signal monitoring** — dashboard Latency, Traffic, Errors, Saturation.
@@ -27,17 +27,29 @@ DevOps Guru — all provisioned with Terraform and documented with captured evid
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Framework scaffolding (from fincorp lab) | Done |
-| 1 | Foundation: network + app on EC2/ASG behind an ALB | Pending |
+| 1 | Foundation: network + app on EC2/ASG behind an ALB | Done |
 | 2 | Golden-Signal monitoring (Prometheus + Grafana) | Pending |
 | 3 | Chaos injection (CPU spike / HTTP 500s) | Pending |
 | 4 | Self-healing: alert → EventBridge → Lambda/SSM; prove auto-recovery, measure MTTR | Pending |
 | 5 | AI RCA: enable DevOps Guru, export the insight | Pending |
 | 6 | Documentation + walkthrough + deep-dive artifacts | Pending |
 
+## Documentation
+
+Phase tutorials are in `docs/`. Each chapter covers what was built, why each architectural
+decision was made, and the evidence screenshots.
+
+| Chapter | Phase | File |
+|---------|-------|------|
+| Foundation: Network, EC2/ASG, ALB | Phase 1 | [`docs/phase1-foundation.md`](docs/phase1-foundation.md) |
+
+Screenshots are in `docs/assets/` using the `p<phase>-<subject>-NN.png` convention.
+
 ## Getting started
-The infrastructure is not yet implemented — this repository is scaffolded and ready for the
-build phases described in `AGENTS.md` §3. Read `AGENTS.md`, then `NEXT-LAB.md`, then begin
-with Phase 1 (Foundation).
+
+Read `AGENTS.md`, then `NEXT-LAB.md`. The foundation (Phase 1) is deployed — the ALB
+is live at `techstream-prod-alb-1295149349.us-east-1.elb.amazonaws.com`. Phase 2
+(Prometheus + Grafana) is the next build phase.
 
 ---
 

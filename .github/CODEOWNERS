@@ -1,0 +1,23 @@
+# CODEOWNERS — every PR requires review from the responsible owner.
+# Format: <pattern> <owner> [<owner>...]
+# Patterns are matched in order; the last matching rule wins.
+
+# Default owner for everything not listed below
+* @celetrialprince166
+
+# Infrastructure (Terraform) — require infra review
+/infra/ @celetrialprince166
+
+# CI/CD pipelines — any pipeline change requires review
+/.github/workflows/ @celetrialprince166
+
+# Security scanning config — require security review
+/.pre-commit-config.yaml @celetrialprince166
+/infra/terraform/modules/lambda/ @celetrialprince166
+
+# Agent + skill definitions — framework changes require review
+/.claude/ @celetrialprince166
+
+# Core operating contract — any change requires owner sign-off
+/AGENTS.md @celetrialprince166
+/CLAUDE.md @celetrialprince166

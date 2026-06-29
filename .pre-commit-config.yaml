@@ -1,0 +1,74 @@
+repos:
+  # ── General hygiene ─────────────────────────────────────────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: ['--branch', 'main', '--branch', 'master']
+
+  # ── Secrets detection ────────────────────────────────────────────────────────
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks
+
+  # ── Python: Ruff lint + format ───────────────────────────────────────────────
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.4.4
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+        files: ^apps/backend/
+      - id: ruff-format
+        files: ^apps/backend/
+
+  # ── Python: Bandit SAST ──────────────────────────────────────────────────────
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.7.8
+    hooks:
+      - id: bandit
+        args:
+          - "-r"
+          - "apps/backend/backend"
+          - "--severity-level"
+          - "medium"
+          - "--confidence-level"
+          - "medium"
+          - "-x"
+          - "apps/backend/backend/*/migrations,apps/backend/backend/*/tests"
+        pass_filenames: false
+
+  # ── Terraform: fmt ───────────────────────────────────────────────────────────
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.90.0
+    hooks:
+      - id: terraform_fmt
+        files: ^infra/terraform/
+      - id: terraform_validate
+        files: ^infra/terraform/
+        args:
+          - --init-args=-backend=false
+
+  # ── Node/TypeScript: Prettier ────────────────────────────────────────────────
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.1.0
+    hooks:
+      - id: prettier
+        files: \.(ts|html|scss|css|json|yaml|yml|md)$
+        exclude: |
+          (?x)^(
+            dist/|
+            node_modules/|
+            apps/frontend/coverage/|
+            apps/frontend/.angular/|
+            \.terraform/
+          )

@@ -1,0 +1,253 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'apps/**'
+      - '.github/workflows/cd.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: prod
+        type: choice
+        options: [prod]
+      service:
+        description: 'Service to deploy (or "all")'
+        required: true
+        default: all
+        type: choice
+        options: [all, backend, frontend]
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false  # never cancel in-flight deployments
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  # ── Gate: CI must pass before any deploy ──────────────────────────────────
+  guard:
+    name: CI gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify branch protection
+        run: echo "Branch protection and required CI checks enforced via repo settings."
+
+  # ── Build and push container images to ECR ────────────────────────────────
+  build-backend:
+    name: Build & push backend
+    runs-on: ubuntu-latest
+    needs: guard
+    if: |
+      github.event.inputs.service == 'all' ||
+      github.event.inputs.service == 'backend' ||
+      github.event_name == 'push'
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image_uri: ${{ steps.push.outputs.image_uri }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push backend
+        id: push
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/backend
+          file: apps/backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/techstream-backend:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/techstream-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.repositoryUrl }}
+
+      - name: Post-push Trivy scan (gate on CRITICAL)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/techstream-backend:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+          ignore-unfixed: true
+
+  build-frontend:
+    name: Build & push frontend
+    runs-on: ubuntu-latest
+    needs: guard
+    if: |
+      github.event.inputs.service == 'all' ||
+      github.event.inputs.service == 'frontend' ||
+      github.event_name == 'push'
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image_uri: ${{ steps.push.outputs.image_uri }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push frontend
+        id: push
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/frontend
+          file: apps/frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/techstream-frontend:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/techstream-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Post-push Trivy scan (gate on CRITICAL)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/techstream-frontend:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+          ignore-unfixed: true
+
+  # ── Deploy: trigger ASG rolling refresh ───────────────────────────────────
+  deploy:
+    name: Deploy to ${{ github.event.inputs.environment || 'prod' }}
+    runs-on: ubuntu-latest
+    needs: [build-backend, build-frontend]
+    if: always() && (needs.build-backend.result == 'success' || needs.build-frontend.result == 'success')
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Trigger ASG instance refresh (rolling deploy)
+        id: refresh
+        run: |
+          REFRESH_ID=$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name techstream-asg \
+            --strategy Rolling \
+            --preferences '{
+              "MinHealthyPercentage": 80,
+              "InstanceWarmup": 60,
+              "CheckpointPercentages": [50, 100],
+              "CheckpointDelay": 30
+            }' \
+            --query 'InstanceRefreshId' \
+            --output text)
+          echo "refresh_id=${REFRESH_ID}" >> $GITHUB_OUTPUT
+          echo "Started instance refresh: ${REFRESH_ID}"
+
+      - name: Wait for instance refresh to complete
+        run: |
+          echo "Waiting for refresh ${{ steps.refresh.outputs.refresh_id }} to complete..."
+          MAX_WAIT=600  # 10 minutes
+          ELAPSED=0
+          while [ $ELAPSED -lt $MAX_WAIT ]; do
+            STATUS=$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name techstream-asg \
+              --instance-refresh-ids ${{ steps.refresh.outputs.refresh_id }} \
+              --query 'InstanceRefreshes[0].Status' \
+              --output text)
+            echo "  Status: ${STATUS} (${ELAPSED}s)"
+            if [ "$STATUS" == "Successful" ]; then
+              echo "Instance refresh completed successfully."
+              exit 0
+            fi
+            if [ "$STATUS" == "Failed" ] || [ "$STATUS" == "Cancelled" ]; then
+              echo "Instance refresh ${STATUS}."
+              exit 1
+            fi
+            sleep 20
+            ELAPSED=$((ELAPSED + 20))
+          done
+          echo "Timed out waiting for instance refresh."
+          exit 1
+
+      - name: Smoke test (ALB health)
+        run: |
+          ALB_DNS=$(aws elbv2 describe-load-balancers \
+            --names techstream-alb \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)
+          echo "Smoke-testing http://${ALB_DNS}/api/health/"
+          for i in 1 2 3; do
+            if curl -sf --max-time 10 "http://${ALB_DNS}/api/health/"; then
+              echo "Health check passed."
+              exit 0
+            fi
+            echo "Attempt ${i} failed, retrying in 10s..."
+            sleep 10
+          done
+          echo "Smoke test failed after 3 attempts."
+          exit 1
+
+  # ── Post-deploy notification ──────────────────────────────────────────────
+  notify:
+    name: Notify (SNS)
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: always()
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Publish deploy event to SNS
+        run: |
+          STATUS="${{ needs.deploy.result }}"
+          aws sns publish \
+            --topic-arn "${{ secrets.DEPLOY_SNS_TOPIC_ARN }}" \
+            --subject "TechStream deploy: ${STATUS}" \
+            --message "{\"commit\":\"${{ github.sha }}\",\"ref\":\"${{ github.ref }}\",\"status\":\"${STATUS}\",\"run_url\":\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}"

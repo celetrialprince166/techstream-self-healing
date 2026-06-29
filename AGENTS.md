@@ -83,12 +83,15 @@ Each phase ends with docs + screenshots committed, and (where it's a claim) a pr
 | # | Phase | Primary skill(s) | Status |
 |---|-------|------------------|--------|
 | 0 | Framework: AGENTS.md + skills + agents (scaffolded from fincorp lab) | — | ✅ done |
-| 1 | Foundation: network (public+private), the app on EC2/ASG behind an ALB, remote state | `provisioning-aws-infra` | ⬜ |
+| 1 | Foundation: network (public+private), the app on EC2/ASG behind an ALB, remote state | `provisioning-aws-infra` | ✅ done |
 | 2 | Golden-Signal monitoring: Prometheus + Grafana + Alertmanager; dashboard Latency/Traffic/Errors/Saturation | `golden-signal-monitoring` | ⬜ |
 | 3 | Chaos injection: a script that spikes CPU / generates HTTP 500s | `chaos-engineering` | ⬜ |
 | 4 | Self-healing: alert (Error Rate > 5%) → EventBridge → Lambda/SSM → restart service or scale ASG; prove auto-recovery + measure MTTR | `self-healing-remediation` | ⬜ |
 | 5 | AI RCA: enable DevOps Guru, re-run chaos, export the insight correlation | `ai-rca-devops-guru` | ⬜ |
 | 6 | Documentation + live-walkthrough script + README + per-phase interactive deep-dive artifacts | `writing-tutorials` / `writing-readmes` | ⬜ |
+| 7 | CI/CD pipelines: GitHub Actions for backend CI, frontend CI, CD (ECR → ASG), IaC validation; OIDC AWS auth; branch protection | `cicd-pipelines` | ✅ done |
+| 8 | DevSecOps: Gitleaks, Bandit, Trivy (containers), Checkov + tfsec (IaC), CodeQL, Safety/npm audit (SCA), OWASP ZAP (DAST); pre-commit hooks | `devsecops-scanning` | ✅ done |
+| 9 | Quality gates: Ruff + flake8, ESLint + Prettier, mypy, pytest coverage ≥70%, complexity limits, pre-commit enforcement | `quality-gates` / `testing-strategy` | ✅ done |
 
 ---
 
@@ -108,9 +111,15 @@ If two apply, the more specific wins; chain them (any build step also triggers
 | Building/fixing the app Dockerfile or verifying the image | `containerizing-services` |
 | Any step where visual proof helps — dashboards, alarm state, the recovery, the DevOps Guru insight | `capturing-screenshots` |
 | Finishing a phase or any teachable step; the end-to-end writeup; the README | `writing-tutorials` / `writing-readmes` |
+| Writing or editing any GitHub Actions workflow in `.github/workflows/` | `cicd-pipelines` |
+| Adding/configuring security scanning (SAST, DAST, Trivy, Checkov, Gitleaks, Safety) | `devsecops-scanning` |
+| Writing tests, configuring pytest/Karma/Cypress/k6, or enforcing coverage thresholds | `testing-strategy` |
+| Configuring linters, formatters, pre-commit hooks, or producing a quality scorecard | `quality-gates` |
 
 > Rule of thumb: **a build/monitoring/remediation action is never "done" until its evidence
 > is captured (`capturing-screenshots`) and its narrative is written (`writing-tutorials`).**
+> Similarly: **a feature is never "done" until it has tests, passes the quality gates,
+> and the security scan is clean.**
 
 ---
 
@@ -122,11 +131,16 @@ Defined in `.claude/agents/`. Delegate to keep the main context clean and run wo
 |-------|----------------|
 | `infra-engineer` | Focused Terraform for the foundation and the self-healing plumbing: network, EC2/ASG, ALB, IAM, Lambda, EventBridge, SSM. |
 | `observability-engineer` | The monitoring + self-healing intelligence: Prometheus/Grafana/Alertmanager, Golden-Signal dashboards, the Error-Rate alert, the alert→remediation logic, and DevOps Guru. |
+| `cicd-engineer` | Building/maintaining GitHub Actions workflows (CI, CD, security, Terraform). Sets up OIDC AWS auth and branch protection. |
+| `devsecops-engineer` | Security scanning across all layers: SAST (Bandit, ESLint, CodeQL), secrets (Gitleaks), containers (Trivy), IaC (tfsec+Checkov), SCA (Safety, npm audit), DAST (ZAP). |
+| `test-engineer` | Writing/enforcing the test pyramid: pytest unit+integration+contract, Angular unit+E2E (Cypress), k6 load baseline, Lambda remediation unit tests, coverage gates. |
+| `quality-gate` | Linting, formatting, pre-commit hooks, mypy, complexity limits, quality scorecard. Configures `pyproject.toml`, `.eslintrc.json`, `.pre-commit-config.yaml`. |
 | `docs-scribe` | A phase is functionally complete and needs screenshots gathered + a tutorial chapter written. |
 | `platform-reviewer` | Before declaring a phase done — audits least-privilege IAM, idempotent/safe remediation, alert-threshold correctness, secret handling, cost/teardown, and the MTTR/self-healing evidence. |
 
 Typical loop per phase: **plan → `infra-engineer` / `observability-engineer` builds →
-`platform-reviewer` checks → `docs-scribe` documents → commit.**
+`cicd-engineer` wires pipelines → `test-engineer` adds tests → `devsecops-engineer` scans →
+`quality-gate` enforces standards → `platform-reviewer` audits → `docs-scribe` documents → commit.**
 
 > Note on the reviewer/agents and destructive or consent-gated steps: subagents will not
 > perform irreversible or cost-incurring actions (deletes, enabling billed services) on a
@@ -158,7 +172,11 @@ Typical loop per phase: **plan → `infra-engineer` / `observability-engineer` b
 ## 7. Definition of done (per phase)
 
 - [ ] It works and was verified (command output / screenshot proves it).
+- [ ] Tests written and passing: backend ≥70% coverage, frontend unit tests pass, k6 baseline exists.
+- [ ] Quality gates pass: Ruff + ESLint clean, pre-commit hooks committed, no CRITICAL lint violations.
 - [ ] Security holds: least-privilege IAM, no plaintext secrets, safe/idempotent remediation.
+- [ ] DevSecOps scan clean: no CRITICAL findings from Trivy/Checkov/Gitleaks (or documented accepted-risks).
+- [ ] CI pipeline passes: all required GitHub Actions checks green on the PR.
 - [ ] Evidence captured to `docs/assets/` via `capturing-screenshots`.
 - [ ] Tutorial chapter written via `writing-tutorials`, with the "why".
 - [ ] For Phase 4 specifically: the self-healing **fired automatically and recovered the

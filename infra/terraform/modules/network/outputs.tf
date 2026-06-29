@@ -8,17 +8,12 @@ output "vpc_cidr" {
   value       = aws_vpc.this.cidr_block
 }
 
-output "private_data_subnet_ids" {
-  description = "IDs of the private data subnets (for RDS / DB subnet group)."
-  value       = aws_subnet.private_data[*].id
+output "public_subnet_ids" {
+  description = "IDs of the public subnets (ALB + NAT Gateway)."
+  value       = aws_subnet.public[*].id
 }
 
-output "db_subnet_group_name" {
-  description = "Name of the RDS DB subnet group."
-  value       = aws_db_subnet_group.this.name
-}
-
-output "rds_sg_id" {
-  description = "ID of the RDS PostgreSQL security group."
-  value       = aws_security_group.rds.id
+output "app_subnet_ids" {
+  description = "IDs of the private app subnets (EC2/ASG)."
+  value       = aws_subnet.app[*].id
 }
